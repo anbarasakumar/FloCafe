@@ -15,6 +15,7 @@ import { initFromDb as initWhatsAppFromDb, shutdown as shutdownWhatsApp } from '
 import log from 'electron-log/main';
 import { autoUpdater } from 'electron-updater';
 import { isAllowedLocalWindowUrl, isSafeExternalUrl } from './security/url-allowlist';
+import { startDbLiveSync } from './services/db-live-sync';
 
 // ── GPU compatibility ────────────────────────────────────────────────────────
 // On Windows, some systems hit "GPU process exited unexpectedly" (exit code
@@ -572,6 +573,7 @@ async function initialize(): Promise<void> {
     cloudSync.start();
     telemetry.start();
     googleDrive.start();
+    startDbLiveSync();
 
     console.log('[Flo] Starting KDS server on port 3002...');
     await startKdsServer();
