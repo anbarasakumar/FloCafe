@@ -12,6 +12,7 @@ import { getDbHealth, isKdsEnabled } from './db';
 import { setupKdsWebSocket } from './services/kds';
 import { rateLimit, corsOptions, getUserAuthStatus, isTokenRevoked, isTokenStale } from './middleware/security';
 import { initFromDb as initWhatsAppFromDb } from './services/whatsapp';
+import { syncDbToLive } from './services/db-live-sync';
 
 let server: http.Server | null = null;
 let app: Express;
@@ -170,7 +171,10 @@ export function startServer(): Promise<void> {
         timestamp: new Date().toISOString(),
       });
     });
-
+  app.post('/api/sync-db-live', async (_req, res) => {
+  const result = await syncDbToLive('checkout_all');
+  res.json(result);
+});
     // ── All API routes ─────────────────────────────────────────────────
     registerRoutes(app);
 
