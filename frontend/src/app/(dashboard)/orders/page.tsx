@@ -449,6 +449,18 @@ export default function OrdersPage() {
     // 3. Refresh the UI to show everything as paid
     fetchOrders(); 
 
+    api.post('/sync-db-live')
+        .then(({ data }) => {
+          if (data?.ok) {
+            toast.success("Live dashboard DB updated!");
+          } else {
+            toast("Live DB sync skipped: " + (data?.message || "Offline"));
+          }
+        })
+        .catch(() => {
+          toast("Live DB sync skipped (Offline)");
+        });
+
   } catch (err: unknown) {
     console.error("Failed to checkout all:", err);
     toast.error("An error occurred during bulk checkout.", { id: loadingToast });
