@@ -1,8 +1,8 @@
-import { app, net } from 'electron';
+import { net } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { getDb } from '../db';
+import { getDatabase } from '../db';
 
 const UPLOAD_URL = 'https://csvpos.thaainetwork.com/upload_db.php';
 const UPLOAD_SECRET = 'Sengai@2026SyncKey';
@@ -12,15 +12,14 @@ let timer: NodeJS.Timeout | null = null;
 let isSyncing = false;
 
 function isWithinAllowedHours(): boolean {
-  // Check local system time (or Asia/Kolkata) between 07:00 and 23:30
   const now = new Date();
   const istString = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour12: false });
   const timePart = istString.split(', ')[1] || '00:00:00';
   const [hh, mm] = timePart.split(':').map(Number);
   const totalMinutes = hh * 60 + mm;
 
-  const startMinutes = 7 * 60;       // 07:00 AM (420)
-  const endMinutes = 23 * 60 + 30;   // 11:30 PM (1410)
+  const startMinutes = 7 * 60;       // 07:00 AM
+  const endMinutes = 23 * 60 + 30;   // 11:30 PM
   return totalMinutes >= startMinutes && totalMinutes <= endMinutes;
 }
 
@@ -29,13 +28,11 @@ export async function syncDbToLive(reason: 'hourly' | 'checkout_all' | 'manual' 
     return { ok: false, message: 'Sync already in progress' };
   }
 
-  // For scheduled hourly syncs, enforce 7:00 AM - 11:30 PM window
   if (reason === 'hourly' && !isWithinAllowedHours()) {
     console.log('[DBLiveSync] Outside 7:00 AM - 11:30 PM window, skipping.');
     return { ok: false, message: 'Outside scheduled hours' };
   }
 
-  // Skip if no internet connection
   if (!net.isOnline()) {
     console.log(`[DBLiveSync] Offline, skipping (${reason}).`);
     return { ok: false, message: 'No internet connection' };
@@ -45,8 +42,7 @@ export async function syncDbToLive(reason: 'hourly' | 'checkout_all' | 'manual' 
   const tempDbPath = path.join(os.tmpdir(), `flo_live_sync_${Date.now()}.db`);
 
   try {
-    const db = getDb();
-    // Create a clean, WAL-merged standalone SQLite copy without blocking POS
+    const db = getDatabase();
     const escapedPath = tempDbPath.replace(/'/g, "''");
     db.exec(`VACUUM INTO '${escapedPath}';`);
 
@@ -67,16 +63,17 @@ export async function syncDbToLive(reason: 'hourly' | 'checkout_all' | 'manual' 
     });
     clearTimeout(timeoutId);
 
-    const result = await response.json().catch(() => ({}));
+    const result = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
     if (!response.ok || !result.ok) {
       throw new Error(result.error || `HTTP ${response.status}`);
     }
 
     console.log(`[DBLiveSync] Success (${reason}) at ${new Date().toLocaleTimeString()}`);
     return { ok: true, message: 'Database synced to live server' };
-  } catch (err: any) {
-    console.warn(`[DBLiveSync] Failed/Skipped (${reason}):`, err?.message || err);
-    return { ok: false, message: err?.message || 'Sync failed' };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`[DBLiveSync] Failed/Skipped (${reason}):`, message);
+    return { ok: false, message: message || 'Sync failed' };
   } finally {
     isSyncing = false;
     try {
